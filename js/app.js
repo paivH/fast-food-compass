@@ -19,7 +19,16 @@ const state = {
   isTrueNorth: false,
   target: null,
   searching: false,
-  lastError: null,
+
+  /**
+   * Geolocation failures only. POI failures deliberately live on the Overpass
+   * client instead, because only it knows whether a call actually hit the
+   * network. Both used to share one field that every position update cleared,
+   * and with enableHighAccuracy those ticks arrive constantly — so the POI
+   * error was wiped a fraction of a second after it appeared and the screen
+   * sat on "Looking for…" with nothing to explain itself.
+   */
+  positionError: null,
   /**
    * Set once orientation is permitted, so the compass can be restarted after
    * backgrounding without asking again. On iOS the permission survives for the
@@ -51,9 +60,15 @@ function render() {
 }
 
 function describeStatus() {
-  if (state.lastError) return state.lastError;
+  if (state.positionError) return state.positionError;
   if (!state.position) return 'Waiting for a location fix…';
   if (state.searching) return `Looking for ${ACTIVE_CHAIN.label}…`;
+
+  // Ranked below "searching" so a transient failure mid-retry does not shout,
+  // but above the empty-result message — "none nearby" would be a lie when the
+  // lookup never actually succeeded.
+  if (overpass.lastError) return describeOverpassFailure(overpass.lastError);
+
   if (!state.target) return `No ${ACTIVE_CHAIN.label} within ${CONFIG.searchRadiusM / 1000} km.`;
   if (state.heading === null) return 'Waiting for compass…';
   return 'Follow the arrow';
@@ -65,29 +80,41 @@ function describeStatus() {
 
 async function handlePosition(position) {
   state.position = position;
-  state.lastError = null;
+
+  // Only the position error clears here. The POI error must survive GPS ticks
+  // or it is never on screen long enough to read.
+  state.positionError = null;
 
   // Recompute against cached results immediately: the target and distance
   // should track every GPS tick even when we do not re-query Overpass.
   updateTarget();
 
   // Flag the search before the first paint, so the very first fix shows
-  // "Looking for…" rather than a bare dash.
-  state.searching = overpass.results.length === 0;
+  // "Looking for…" rather than a bare dash. Do not claim to be searching if
+  // the client is in its post-failure backoff and will not actually query.
+  state.searching = overpass.results.length === 0 && overpass.willQuery(position);
   render();
 
   try {
     await overpass.near(position);
+  } catch (error) {
+    // The client records the failure itself; nothing to store here. Rethrowing
+    // or stashing a copy is what let a later throttled call clear it.
+    console.error(error);
+  } finally {
     state.searching = false;
-
     updateTarget();
     render();
-  } catch (error) {
-    state.searching = false;
-    state.lastError = 'Could not reach OpenStreetMap. Retrying as you move.';
-    console.error(error);
-    render();
   }
+}
+
+/** Turn an Overpass failure into something diagnosable from the screen. */
+function describeOverpassFailure(error) {
+  const causes = error?.causes ?? [];
+  if (!causes.length) return error?.message || 'Could not reach OpenStreetMap.';
+
+  const reasons = [...new Set(causes.map((c) => c.error?.message || 'failed'))];
+  return `OpenStreetMap lookup failed (${causes.length} mirrors): ${reasons.join(', ')}. Retrying shortly.`;
 }
 
 function updateTarget() {
@@ -96,7 +123,7 @@ function updateTarget() {
 }
 
 function handlePositionError(error) {
-  state.lastError = error.message;
+  state.positionError = error.message;
   render();
 }
 

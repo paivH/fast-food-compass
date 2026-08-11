@@ -92,9 +92,24 @@ export function parseElements(json) {
  * how you get banned from a public instance.
  *
  * `cache` is { origin: {lat, lon}, fetchedAt: number } or null.
+ * `lastAttemptAt` is when we last *tried*, successful or not.
+ *
+ * That second parameter matters more than it looks. Throttling only on a
+ * successful cache means a failed lookup leaves the cache empty, so the next
+ * GPS tick a second later retries, and the next, and the next — every tick
+ * hammering all three mirrors until they rate-limit us. The app then blames
+ * the mirrors for a stampede it caused itself. Failures are throttled here on
+ * their own, shorter, timer.
  */
-export function shouldRefetch(cache, position, now, config) {
-  if (!cache || !cache.origin) return true;
+export function shouldRefetch(cache, position, now, config, lastAttemptAt = 0) {
+  if (!cache || !cache.origin) {
+    // Never tried at all: go, without inferring a backoff from a zero stamp.
+    if (!lastAttemptAt) return true;
+
+    // Nothing cached: the only brake is the post-failure backoff.
+    return now - lastAttemptAt >= (config.retryAfterFailureMs ?? 0);
+  }
+
   if (now - cache.fetchedAt < config.minRefetchIntervalMs) return false;
   return haversineDistance(cache.origin, position) >= config.refetchAfterMovingM;
 }
@@ -115,11 +130,34 @@ export class OverpassClient {
     this.fetchImpl = fetchImpl;
     this.cache = null;
     this.inFlight = null;
+    this.lastAttemptAt = 0;
+
+    /**
+     * Single source of truth for "is the POI lookup currently broken".
+     *
+     * The client owns this rather than the caller, because only the client
+     * knows whether a given `near()` call actually hit the network. A call
+     * short-circuited by the backoff resolves perfectly happily with empty
+     * results, and a caller that treats every resolution as success will wipe
+     * the error a tick after it appears — which is exactly the bug that made
+     * the screen sit on "Looking for…" with nothing to explain it.
+     */
+    this.lastError = null;
   }
 
   /** Cached results from the last successful query, or [] if none yet. */
   get results() {
     return this.cache?.results ?? [];
+  }
+
+  /**
+   * Whether a call to `near` right now would actually hit the network.
+   * Lets the UI avoid saying "Looking…" during a backoff when it is doing
+   * nothing of the sort.
+   */
+  willQuery(position, now = Date.now()) {
+    if (this.inFlight) return true;
+    return shouldRefetch(this.cache, position, now, this.config, this.lastAttemptAt);
   }
 
   /**
@@ -130,17 +168,24 @@ export class OverpassClient {
    * throwing — a slightly out-of-date list beats a broken screen.
    */
   async near(position, { now = Date.now(), force = false } = {}) {
-    if (!force && !shouldRefetch(this.cache, position, now, this.config)) {
+    if (!force && !shouldRefetch(this.cache, position, now, this.config, this.lastAttemptAt)) {
       return this.results;
     }
     if (this.inFlight) return this.inFlight;
 
+    // Stamped before the request, not after, so a slow failure still holds the
+    // backoff open rather than letting ticks pile in behind it.
+    this.lastAttemptAt = Date.now();
+
     this.inFlight = this.#fetchAll(position)
       .then((results) => {
         this.cache = { origin: { ...position }, fetchedAt: Date.now(), results };
+        this.lastError = null;
         return results;
       })
       .catch((error) => {
+        this.lastError = error;
+
         if (this.cache) {
           // Keep serving stale data, but let the cache age so we retry soon.
           console.warn('Overpass query failed, using cached results:', error);

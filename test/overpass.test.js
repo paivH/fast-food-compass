@@ -15,6 +15,7 @@ const CONFIG = {
   searchRadiusM: 5000,
   refetchAfterMovingM: 500,
   minRefetchIntervalMs: 60_000,
+  retryAfterFailureMs: 15_000,
   overpassTimeoutMs: 25_000,
   overpassEndpoints: ['https://a.example/api', 'https://b.example/api'],
 };
@@ -103,8 +104,39 @@ test('parseElements tolerates junk responses', () => {
   assert.deepEqual(parseElements({ elements: 'nope' }), []);
 });
 
-test('shouldRefetch always fetches with a cold cache', () => {
+test('shouldRefetch always fetches with a cold cache and no prior attempt', () => {
   assert.equal(shouldRefetch(null, { lat: 0, lon: 0 }, 0, CONFIG), true);
+});
+
+test('shouldRefetch backs off after a failure instead of retrying every tick', () => {
+  // Regression: a failed lookup leaves no cache, so the old rule ("no cache =>
+  // fetch") let every GPS tick retry and stampede the mirrors into 429s.
+  const attemptAt = 1_000_000;
+  const position = { lat: 51.5, lon: -0.1 };
+
+  assert.equal(
+    shouldRefetch(null, position, attemptAt + 2_000, CONFIG, attemptAt),
+    false,
+    'must not retry two seconds after a failure'
+  );
+
+  assert.equal(
+    shouldRefetch(null, position, attemptAt + 16_000, CONFIG, attemptAt),
+    true,
+    'must retry once the backoff has elapsed'
+  );
+});
+
+test('shouldRefetch keeps the movement rule once results are cached', () => {
+  // A recent failed attempt must not block a legitimate movement-driven
+  // refresh when we already have good data to fall back on.
+  const cache = { origin: { lat: 51.5, lon: -0.1 }, fetchedAt: 0 };
+  const attemptAt = 120_000;
+
+  assert.equal(
+    shouldRefetch(cache, { lat: 51.506, lon: -0.1 }, attemptAt + 1_000, CONFIG, attemptAt),
+    true
+  );
 });
 
 test('shouldRefetch respects the minimum interval even after a long walk', () => {
@@ -206,4 +238,55 @@ test('OverpassClient shares a single in-flight request', async () => {
   ]);
 
   assert.equal(calls, 1);
+});
+
+test('OverpassClient throttles retries after a failure', async () => {
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls++;
+    throw new Error('offline');
+  };
+
+  const client = new OverpassClient(CONFIG, CHAIN, { fetchImpl });
+  const position = { lat: 51.5, lon: -0.1 };
+
+  await assert.rejects(() => client.near(position));
+  const afterFirst = calls;
+
+  // Simulate a burst of GPS ticks immediately after the failure.
+  for (let i = 0; i < 5; i++) {
+    await client.near(position).catch(() => {});
+  }
+
+  assert.equal(calls, afterFirst, 'must not re-query all mirrors on every tick');
+});
+
+test('OverpassClient reports which mirrors failed and why', async () => {
+  const fetchImpl = async () => ({ ok: false, status: 429, json: async () => ({}) });
+  const client = new OverpassClient(CONFIG, CHAIN, { fetchImpl });
+
+  const error = await client.near({ lat: 0, lon: 0 }).catch((e) => e);
+
+  assert.equal(error.name, 'OverpassError');
+  assert.equal(error.causes.length, CONFIG.overpassEndpoints.length);
+  assert.match(error.causes[0].error.message, /429/);
+});
+
+test('willQuery reflects the backoff so the UI can stop claiming to search', async () => {
+  const fetchImpl = async () => {
+    throw new Error('offline');
+  };
+  const client = new OverpassClient(CONFIG, CHAIN, { fetchImpl });
+  const position = { lat: 51.5, lon: -0.1 };
+
+  assert.equal(client.willQuery(position), true, 'true before any attempt');
+
+  await client.near(position).catch(() => {});
+
+  assert.equal(client.willQuery(position), false, 'false while backing off');
+  assert.equal(
+    client.willQuery(position, Date.now() + 16_000),
+    true,
+    'true again once the backoff expires'
+  );
 });

@@ -55,6 +55,13 @@ export const CONFIG = {
   /** Hard floor between Overpass calls regardless of movement, milliseconds. */
   minRefetchIntervalMs: 60_000,
 
+  /**
+   * Backoff after a failed lookup. Without this the empty cache lets every GPS
+   * tick retry, which stampedes the mirrors into rate-limiting us. Shorter than
+   * minRefetchIntervalMs so a one-off blip still recovers quickly.
+   */
+  retryAfterFailureMs: 15_000,
+
   /** Passed straight to navigator.geolocation.watchPosition. */
   geolocation: {
     enableHighAccuracy: true,
