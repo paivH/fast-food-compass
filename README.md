@@ -16,7 +16,8 @@ written to be lifted directly into that project — see
 |---|---|
 | Geometry, smoothing, Overpass query/cache logic | Done, 50 unit tests passing |
 | App shell, PWA manifest, service worker, icons | Done, verified in a headless browser |
-| Overpass query against the live API | Verified — returns real outlets |
+| Overpass query against the live API | Verified — 10 real outlets in central London |
+| Bearing → arrow pipeline in a browser | Verified against synthetic sensor events |
 | **Compass heading on a real phone** | **Not verified — needs you and a handset** |
 
 The heading pipeline is the one part that cannot be tested anywhere except a
@@ -93,6 +94,12 @@ Four chains are pre-defined. A picker UI is deliberately out of scope for this
 MVP. Each chain carries a `brand:wikidata` ID plus a name/brand regex, and the
 query unions all three — so inconsistent OSM tagging (or a wrong wikidata ID)
 degrades to name matching instead of returning nothing.
+
+The query uses `nwr` (nodes *and* ways *and* relations) with `out center`
+rather than querying nodes alone. This is not belt-and-braces: of the 10
+McDonald's found within 1.5 km of Charing Cross, **6 were mapped as ways** —
+building outlines rather than points. A node-only query would silently miss
+most branches.
 
 ---
 

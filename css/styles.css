@@ -95,11 +95,14 @@ body {
   transform: translate(-50%, -50%);
 }
 
-/* Push each marker out to the rim along its own axis. */
-.tick--n { transform: translate(-50%, -50%) translateY(calc(var(--dial-size) / -2 + 1.1rem)); color: var(--accent); }
-.tick--s { transform: translate(-50%, -50%) translateY(calc(var(--dial-size) /  2 - 1.1rem)); }
-.tick--e { transform: translate(-50%, -50%) translateX(calc(var(--dial-size) /  2 - 1.1rem)); }
-.tick--w { transform: translate(-50%, -50%) translateX(calc(var(--dial-size) / -2 + 1.1rem)); }
+/* Push each marker out to the rim along its own axis, then undo the dial's
+   rotation so the glyph itself stays upright and readable. --dial-rot is set
+   by CompassView.setDial; the fallback keeps things sane before the first
+   heading arrives. */
+.tick--n { transform: translate(-50%, -50%) translateY(calc(var(--dial-size) / -2 + 1.1rem)) rotate(calc(-1 * var(--dial-rot, 0deg))); color: var(--accent); }
+.tick--s { transform: translate(-50%, -50%) translateY(calc(var(--dial-size) /  2 - 1.1rem)) rotate(calc(-1 * var(--dial-rot, 0deg))); }
+.tick--e { transform: translate(-50%, -50%) translateX(calc(var(--dial-size) /  2 - 1.1rem)) rotate(calc(-1 * var(--dial-rot, 0deg))); }
+.tick--w { transform: translate(-50%, -50%) translateX(calc(var(--dial-size) / -2 + 1.1rem)) rotate(calc(-1 * var(--dial-rot, 0deg))); }
 
 .arrow {
   position: relative;

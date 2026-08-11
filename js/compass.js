@@ -67,10 +67,20 @@ export class CompassView {
     );
   }
 
-  /** Counter-rotate the dial so its N marker keeps pointing at real north. */
+  /**
+   * Counter-rotate the dial so its N marker keeps pointing at real north.
+   *
+   * The rotation is also published as a custom property so the N/E/S/W glyphs
+   * can cancel it out and stay upright. A physical compass card really does
+   * carry its letters upside down at times, but on a phone read at arm's
+   * length that is just unreadable.
+   */
   setDial(heading) {
     if (!this.el.dial || !Number.isFinite(heading)) return;
-    this.el.dial.style.transform = `rotate(${(-heading).toFixed(1)}deg)`;
+
+    const rotation = -heading;
+    this.el.dial.style.transform = `rotate(${rotation.toFixed(1)}deg)`;
+    this.el.dial.style.setProperty('--dial-rot', `${rotation.toFixed(1)}deg`);
   }
 
   setDistance(metres) {

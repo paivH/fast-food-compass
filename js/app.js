@@ -20,6 +20,13 @@ const state = {
   target: null,
   searching: false,
   lastError: null,
+  /**
+   * Set once orientation is permitted, so the compass can be restarted after
+   * backgrounding without asking again. On iOS the permission survives for the
+   * page's lifetime, but re-requesting outside a tap would fail — so we must
+   * remember rather than re-ask.
+   */
+  compassEnabled: false,
 };
 
 const view = new CompassView(document);
@@ -63,10 +70,13 @@ async function handlePosition(position) {
   // Recompute against cached results immediately: the target and distance
   // should track every GPS tick even when we do not re-query Overpass.
   updateTarget();
+
+  // Flag the search before the first paint, so the very first fix shows
+  // "Looking for…" rather than a bare dash.
+  state.searching = overpass.results.length === 0;
   render();
 
   try {
-    state.searching = overpass.results.length === 0;
     await overpass.near(position);
     state.searching = false;
 
@@ -171,7 +181,10 @@ const locationWatcher = new LocationWatcher({
  */
 async function enableCompass() {
   const granted = await heading.requestPermission();
-  if (granted) heading.start();
+  if (!granted) return;
+
+  state.compassEnabled = true;
+  heading.start();
 }
 
 function init() {
@@ -182,17 +195,26 @@ function init() {
 
   locationWatcher.start();
 
-  if (!needsPermission() && isSupported()) heading.start();
+  // Platforms without a permission gate can start listening straight away.
+  if (!needsPermission() && isSupported()) {
+    state.compassEnabled = true;
+    heading.start();
+  }
 
   // Pause sensors while backgrounded; they are a meaningful battery draw.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       heading.stop();
       locationWatcher.stop();
-    } else {
-      locationWatcher.start();
-      if (!needsPermission()) heading.start();
+      return;
     }
+
+    locationWatcher.start();
+
+    // Restart on the strength of the permission we already hold. Checking
+    // needsPermission() here instead would strand iOS users with a dead
+    // compass after every trip to the home screen.
+    if (state.compassEnabled) heading.start();
   });
 
   render();
