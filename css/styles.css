@@ -1,0 +1,204 @@
+/* Fast Food Compass — a single screen, meant to be read at arm's length while
+   walking. Big type, high contrast, no scrolling. */
+
+:root {
+  --bg: #12121a;
+  --bg-raised: #1c1c27;
+  --fg: #f5f5fa;
+  --fg-dim: #9a9aad;
+  --accent: #ffb020;
+  --warn: #ffcf70;
+  --warn-bg: rgba(255, 176, 32, 0.12);
+
+  --dial-size: min(74vw, 320px);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  /* Stop the pull-to-refresh / rubber-band bounce; this is a fixed screen. */
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app {
+  min-height: 100%;
+  padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem max(1.25rem, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  text-align: center;
+}
+
+/* ---------- header ---------- */
+
+.header { margin: 0; }
+
+.eyebrow {
+  margin: 0;
+  font-size: 0.75rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--fg-dim);
+}
+
+.chain {
+  margin: 0.2rem 0 0;
+  font-size: 1.6rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+/* ---------- compass ---------- */
+
+.compass {
+  position: relative;
+  width: var(--dial-size);
+  height: var(--dial-size);
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+}
+
+.dial {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, var(--bg-raised), var(--bg) 72%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.6);
+  /* Counter-rotated in JS so the N marker tracks true north. */
+  transition: transform 120ms linear;
+  will-change: transform;
+}
+
+.tick {
+  position: absolute;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--fg-dim);
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* Push each marker out to the rim along its own axis. */
+.tick--n { transform: translate(-50%, -50%) translateY(calc(var(--dial-size) / -2 + 1.1rem)); color: var(--accent); }
+.tick--s { transform: translate(-50%, -50%) translateY(calc(var(--dial-size) /  2 - 1.1rem)); }
+.tick--e { transform: translate(-50%, -50%) translateX(calc(var(--dial-size) /  2 - 1.1rem)); }
+.tick--w { transform: translate(-50%, -50%) translateX(calc(var(--dial-size) / -2 + 1.1rem)); }
+
+.arrow {
+  position: relative;
+  width: 58%;
+  height: 58%;
+  /* Rotation is applied in JS as a continuous (unwrapped) angle. */
+  transition: transform 120ms linear;
+  will-change: transform;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+}
+
+.arrow.is-inactive {
+  opacity: 0.22;
+  filter: grayscale(1);
+}
+
+.hub {
+  position: absolute;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+/* ---------- readout ---------- */
+
+.readout { margin: 0; }
+
+.distance {
+  margin: 0;
+  font-size: 3rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.target {
+  margin: 0.4rem 0 0;
+  font-size: 0.95rem;
+  color: var(--fg-dim);
+}
+
+/* ---------- footer ---------- */
+
+.footer {
+  width: 100%;
+  max-width: 26rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.status {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--fg-dim);
+  min-height: 1.2em;
+}
+
+.notice {
+  margin: 0;
+  padding: 0.6rem 0.85rem;
+  border-radius: 0.6rem;
+  background: var(--warn-bg);
+  border: 1px solid rgba(255, 176, 32, 0.28);
+  color: var(--warn);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.notice[hidden] { display: none; }
+
+.enable {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.85rem 1.9rem;
+  font: inherit;
+  font-weight: 650;
+  color: #1a1205;
+  background: var(--accent);
+  cursor: pointer;
+}
+
+.enable:active { transform: scale(0.97); }
+.enable[hidden] { display: none; }
+
+.attribution {
+  margin: 0;
+  font-size: 0.68rem;
+  color: #5f5f70;
+  line-height: 1.5;
+}
+
+.attribution a { color: inherit; }
+
+/* Respect users who do not want the needle animating. */
+@media (prefers-reduced-motion: reduce) {
+  .arrow, .dial { transition: none; }
+}

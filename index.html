@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>Fast Food Compass</title>
+<meta name="description" content="A compass that points at the nearest branch of one fast food chain.">
+
+<meta name="theme-color" content="#12121a">
+<meta name="color-scheme" content="dark">
+
+<!-- iOS standalone chrome -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Compass">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<main class="app">
+
+  <header class="header">
+    <p class="eyebrow">Nearest</p>
+    <h1 class="chain" id="chain-label">…</h1>
+  </header>
+
+  <!-- The compass. The dial counter-rotates to keep N at real north; the
+       arrow points at the target relative to where the phone is facing. -->
+  <div class="compass">
+    <div class="dial" id="dial" aria-hidden="true">
+      <span class="tick tick--n">N</span>
+      <span class="tick tick--e">E</span>
+      <span class="tick tick--s">S</span>
+      <span class="tick tick--w">W</span>
+    </div>
+
+    <svg class="arrow is-inactive" id="arrow" viewBox="0 0 100 100"
+         role="img" aria-label="Direction to the nearest branch">
+      <defs>
+        <linearGradient id="arrow-fill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#ffd54a"/>
+          <stop offset="100%" stop-color="#ff9f1c"/>
+        </linearGradient>
+      </defs>
+      <path d="M50 8 L78 76 L50 62 L22 76 Z" fill="url(#arrow-fill)"/>
+    </svg>
+
+    <div class="hub" aria-hidden="true"></div>
+  </div>
+
+  <section class="readout">
+    <p class="distance" id="distance" aria-live="polite">—</p>
+    <p class="target" id="target-name"></p>
+  </section>
+
+  <footer class="footer">
+    <p class="status" id="status" aria-live="polite">Starting…</p>
+
+    <p class="notice" id="notice" role="status" hidden></p>
+
+    <!-- iOS only: requestPermission() must originate from a real tap. -->
+    <button class="enable" id="enable-button" type="button" hidden>
+      Enable compass
+    </button>
+
+    <p class="attribution">
+      POI data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors,
+      via <a href="https://overpass-api.de/" rel="noopener">Overpass</a>.
+    </p>
+  </footer>
+
+</main>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "name": "fast-food-compass",
+  "version": "1.0.0",
+  "description": "A static PWA compass pointing at the nearest branch of one fast food chain.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "icons": "node tools/make-icons.mjs",
+    "serve": "node tools/serve.mjs"
+  },
+  "license": "MIT"
+}
